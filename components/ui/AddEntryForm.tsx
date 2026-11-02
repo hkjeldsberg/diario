@@ -3,6 +3,9 @@
 import { useState, useRef } from 'react'
 import { Entry } from '@/lib/types'
 import { compressImage } from '@/lib/compressImage'
+import { usePhotosPicker } from '@/lib/usePhotosPicker'
+import SortableImageGrid from './SortableImageGrid'
+import Spinner from './Spinner'
 
 interface AddEntryFormProps {
   tabKey: string
@@ -19,8 +22,8 @@ export default function AddEntryForm({ tabKey, minDate, maxDate, onSuccess }: Ad
   const [mediaUrls, setMediaUrls] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [pickerPolling, setPickerPolling] = useState(false)
-  const [pickerSessionId, setPickerSessionId] = useState<string | null>(null)
+  const picker = usePhotosPicker((urls) => setMediaUrls((prev) => [...prev, ...urls]), setError)
+  const importingCount = picker.state.phase === 'importing' ? picker.state.count : 0
   const fileRef = useRef<HTMLInputElement>(null)
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -52,57 +55,6 @@ export default function AddEntryForm({ tabKey, minDate, maxDate, onSuccess }: Ad
     setUploadProgress(null)
     // Reset file input
     if (fileRef.current) fileRef.current.value = ''
-  }
-
-  async function handlePickerImport() {
-    const res = await fetch('/api/photos/picker/create', { method: 'POST' })
-    if (!res.ok) {
-      // 501 = not configured, silently ignore; other errors show message
-      if (res.status !== 501) {
-        setError('Google Photos er ikke tilgjengelig')
-      }
-      return
-    }
-
-    const { sessionId, pickerUri } = await res.json()
-    setPickerSessionId(sessionId)
-    setPickerPolling(true)
-
-    // Open picker in new tab
-    window.open(pickerUri, '_blank', 'noopener')
-
-    // Poll every 3 seconds for up to 5 minutes
-    const POLL_INTERVAL = 3000
-    const TIMEOUT = 5 * 60 * 1000
-    const startTime = Date.now()
-
-    const poll = async () => {
-      if (Date.now() - startTime > TIMEOUT) {
-        setPickerPolling(false)
-        setPickerSessionId(null)
-        setError('Tidsavbrudd for Google Photos-valg')
-        return
-      }
-
-      const pollRes = await fetch(`/api/photos/picker/${sessionId}`)
-      if (!pollRes.ok) {
-        setPickerPolling(false)
-        return
-      }
-
-      const data = await pollRes.json()
-      if (data.ready) {
-        setPickerPolling(false)
-        setPickerSessionId(null)
-        if (data.urls && data.urls.length > 0) {
-          setMediaUrls((prev) => [...prev, ...data.urls])
-        }
-      } else {
-        setTimeout(poll, POLL_INTERVAL)
-      }
-    }
-
-    setTimeout(poll, POLL_INTERVAL)
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -149,7 +101,7 @@ export default function AddEntryForm({ tabKey, minDate, maxDate, onSuccess }: Ad
           Legg til minne
         </button>
       ) : (
-        <div className="bg-white rounded-2xl shadow-sm border border-dusty-rose/30 p-6 max-w-lg">
+        <div className="bg-white rounded-2xl shadow-sm border border-dusty-rose/30 p-6 max-w-2xl">
           <h3 className="font-display text-xl text-stone-800 mb-4">Nytt minne</h3>
 
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -173,9 +125,9 @@ export default function AddEntryForm({ tabKey, minDate, maxDate, onSuccess }: Ad
               <textarea
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                rows={4}
+                rows={10}
                 placeholder="Skriv om dette øyeblikket..."
-                className="w-full border border-cream-dark rounded-lg px-3 py-2 font-body text-stone-800 bg-cream/50 focus:outline-none focus:ring-2 focus:ring-dusty-rose/50 resize-none"
+                className="w-full border border-cream-dark rounded-lg px-3 py-2 font-body text-stone-800 bg-cream/50 focus:outline-none focus:ring-2 focus:ring-dusty-rose/50 resize-y min-h-[240px]"
               />
             </div>
 
@@ -203,40 +155,54 @@ export default function AddEntryForm({ tabKey, minDate, maxDate, onSuccess }: Ad
                   </div>
                 </div>
               )}
-              {mediaUrls.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {mediaUrls.map((url, i) => (
-                    <div key={i} className="relative w-16 h-16 rounded-lg overflow-hidden border border-cream-dark">
-                      <img src={url} alt="" className="w-full h-full object-cover" />
+              {(mediaUrls.length > 0 || importingCount > 0) && (
+                <SortableImageGrid
+                  className="mt-2 flex flex-wrap gap-2"
+                  items={mediaUrls}
+                  enabled={importingCount === 0}
+                  onReorder={setMediaUrls}
+                  renderItem={(url, i, { dragging }) => (
+                    <div className={`relative w-16 h-16 rounded-lg overflow-hidden border transition-transform ${dragging ? 'border-terracotta scale-110 shadow-lg' : 'border-cream-dark'}`}>
+                      <img src={url} alt="" draggable={false} className="w-full h-full object-cover pointer-events-none" />
                       <button
                         type="button"
                         onClick={() => setMediaUrls((prev) => prev.filter((_, j) => j !== i))}
                         className="absolute top-0.5 right-0.5 bg-white/80 rounded-full w-4 h-4 text-xs leading-none text-stone-600 hover:text-red-500 flex items-center justify-center"
+                        aria-label="Fjern bilde"
                       >✕</button>
                     </div>
+                  )}
+                  trailing={Array.from({ length: importingCount }, (_, i) => (
+                    <div key={`skeleton-${i}`} className="w-16 h-16 rounded-lg bg-cream-dark animate-pulse flex items-center justify-center text-stone-400" aria-hidden="true">
+                      <Spinner className="w-4 h-4" />
+                    </div>
                   ))}
-                </div>
+                />
+              )}
+              {mediaUrls.length > 1 && (
+                <p className="font-body text-[11px] text-stone-400 mt-1">Dra for å endre rekkefølge · hold inne på mobil</p>
               )}
             </div>
 
             {/* Google Photos Picker */}
             <div>
-              {pickerPolling ? (
-                <p className="text-sm font-body text-stone-400 flex items-center gap-2">
-                  <span className="animate-pulse">•</span>
-                  Venter på valg i Google Photos...
-                  <button
-                    type="button"
-                    onClick={() => { setPickerPolling(false); setPickerSessionId(null) }}
-                    className="text-terracotta underline"
-                  >
+              {picker.state.phase === 'waiting' ? (
+                <p className="text-sm font-body text-stone-500 flex items-center gap-2">
+                  <Spinner className="w-4 h-4 text-sage" />
+                  Velg bilder i Google Photos-fanen…
+                  <button type="button" onClick={picker.cancel} className="text-terracotta underline">
                     Avbryt
                   </button>
+                </p>
+              ) : picker.state.phase === 'importing' ? (
+                <p className="text-sm font-body text-stone-500 flex items-center gap-2">
+                  <Spinner className="w-4 h-4 text-sage" />
+                  Henter {picker.state.count} {picker.state.count === 1 ? 'bilde' : 'bilder'} fra Google Photos…
                 </p>
               ) : (
                 <button
                   type="button"
-                  onClick={handlePickerImport}
+                  onClick={picker.start}
                   disabled={uploadProgress !== null || submitting}
                   className="text-sm font-body text-sage hover:text-sage/70 underline underline-offset-2 transition-colors disabled:opacity-50"
                 >
@@ -254,7 +220,7 @@ export default function AddEntryForm({ tabKey, minDate, maxDate, onSuccess }: Ad
             <div className="flex gap-3 pt-2">
               <button
                 type="submit"
-                disabled={submitting || uploadProgress !== null}
+                disabled={submitting || uploadProgress !== null || importingCount > 0}
                 className="px-5 py-2 bg-terracotta text-cream rounded-full font-body text-sm hover:bg-terracotta/90 transition-colors disabled:opacity-60"
               >
                 {submitting ? 'Lagrer...' : 'Lagre'}

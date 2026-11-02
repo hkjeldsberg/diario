@@ -1,24 +1,14 @@
-import { cookies } from 'next/headers'
-import { getIronSession } from 'iron-session'
 import { redirect } from 'next/navigation'
-import { SessionData, sessionOptions } from '@/lib/session'
+import { getSession } from '@/lib/auth'
 import TabNav from '@/components/ui/TabNav'
 import BotanicalBackground from '@/components/layout/BotanicalBackground'
-
-// iron-session's CookieStore requires a `set` method, but Next.js ReadonlyRequestCookies
-// only has `get`. The session is read-only in this layout context, so we cast safely.
-interface MinimalCookieStore {
-  get: (name: string) => { name: string; value: string } | undefined
-  set: (...args: unknown[]) => void
-}
 
 export default async function DiaryLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  const cookieStore = cookies()
-  const session = await getIronSession<SessionData>(cookieStore as unknown as MinimalCookieStore, sessionOptions)
+  const session = await getSession()
 
   if (!session.isLoggedIn) {
     redirect('/login')

@@ -5,7 +5,6 @@ import { WordEntry, WordVariant } from '@/lib/types'
 
 interface OrdbokContentProps {
   initialWords: WordEntry[]
-  isAuthenticated: boolean
 }
 
 function fmtDate(iso: string) {
@@ -16,7 +15,7 @@ function fmtShort(iso: string) {
   return new Date(iso).toLocaleDateString('nb-NO', { month: 'short', year: '2-digit' })
 }
 
-export default function OrdbokContent({ initialWords, isAuthenticated }: OrdbokContentProps) {
+export default function OrdbokContent({ initialWords }: OrdbokContentProps) {
   const [words, setWords] = useState<WordEntry[]>(initialWords)
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState({
@@ -97,7 +96,7 @@ export default function OrdbokContent({ initialWords, isAuthenticated }: OrdbokC
           <p className="font-handwritten text-sage text-xl">Ord og uttrykk over årene</p>
           <p className="font-body text-sm text-stone-500 mt-1">{words.length} ord lært</p>
         </div>
-        {isAuthenticated && !adding && (
+        {!adding && (
           <button
             onClick={() => setAdding(true)}
             className="font-body text-sm text-terracotta hover:text-terracotta/70 transition-colors"
@@ -170,7 +169,6 @@ export default function OrdbokContent({ initialWords, isAuthenticated }: OrdbokC
           <WordRow
             key={word.id}
             word={word}
-            isAuthenticated={isAuthenticated}
             onDeleteWord={handleDeleteWord}
             onWordUpdate={updateWord}
             onVariantUpdate={updateWordVariants}
@@ -192,7 +190,6 @@ type EditingCell = { id: string; field: 'variant' | 'recorded_at' } | null
 
 function WordRow({
   word,
-  isAuthenticated,
   onDeleteWord,
   onWordUpdate,
   onVariantUpdate,
@@ -200,7 +197,6 @@ function WordRow({
   onVariantAdd,
 }: {
   word: WordEntry
-  isAuthenticated: boolean
   onDeleteWord: (id: string) => void
   onWordUpdate: (updated: WordEntry) => void
   onVariantUpdate: (wordId: string, v: WordVariant) => void
@@ -304,8 +300,8 @@ function WordRow({
           />
         ) : (
           <span
-            className={`font-display text-lg text-terracotta italic min-w-[80px] ${isAuthenticated ? 'cursor-pointer hover:underline decoration-dotted' : ''}`}
-            onClick={() => isAuthenticated && startEditBase('base_word', word.base_word)}
+            className={`font-display text-lg text-terracotta italic min-w-[80px] cursor-pointer hover:underline decoration-dotted`}
+            onClick={() => startEditBase('base_word', word.base_word)}
           >
             {word.base_word}
           </span>
@@ -328,31 +324,29 @@ function WordRow({
           />
         ) : (
           <span
-            className={`font-handwritten text-stone-400 text-sm ml-auto whitespace-nowrap ${isAuthenticated ? 'cursor-pointer hover:text-stone-600' : ''}`}
-            onClick={() => isAuthenticated && startEditBase('first_heard_at', word.first_heard_at)}
+            className={`font-handwritten text-stone-400 text-sm ml-auto whitespace-nowrap cursor-pointer hover:text-stone-600`}
+            onClick={() => startEditBase('first_heard_at', word.first_heard_at)}
           >
             {fmtDate(word.first_heard_at)}
           </span>
         )}
-        {isAuthenticated && (
-          <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-            <button
-              type="button"
-              onClick={() => setAddingVariant(true)}
-              className="text-stone-300 hover:text-terracotta text-xs leading-none"
-              title="Legg til variant"
-            >
-              +
-            </button>
-            <button
-              type="button"
-              onClick={() => onDeleteWord(word.id)}
-              className="text-stone-300 hover:text-red-400 text-xs leading-none flex-shrink-0"
-            >
-              ✕
-            </button>
-          </div>
-        )}
+        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+          <button
+            type="button"
+            onClick={() => setAddingVariant(true)}
+            className="text-stone-300 hover:text-terracotta text-xs leading-none"
+            title="Legg til variant"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            onClick={() => onDeleteWord(word.id)}
+            className="text-stone-300 hover:text-red-400 text-xs leading-none flex-shrink-0"
+          >
+            ✕
+          </button>
+        </div>
       </div>
       {addingVariant && (
         <form onSubmit={handleAddVariant} className="flex items-center gap-2 mt-1 ml-1">
@@ -402,8 +396,8 @@ function WordRow({
             />
           ) : (
             <span
-              className={`font-display text-lg text-terracotta italic ${isAuthenticated ? 'cursor-pointer hover:underline decoration-dotted' : ''}`}
-              onClick={() => isAuthenticated && startEditBase('base_word', word.base_word)}
+              className={`font-display text-lg text-terracotta italic cursor-pointer hover:underline decoration-dotted`}
+              onClick={() => startEditBase('base_word', word.base_word)}
             >
               {word.base_word}
             </span>
@@ -420,8 +414,8 @@ function WordRow({
             />
           ) : (
             <span
-              className={`font-handwritten text-stone-300 text-xs ${isAuthenticated ? 'cursor-pointer hover:text-stone-500' : ''}`}
-              onClick={() => isAuthenticated && startEditBase('first_heard_at', word.first_heard_at)}
+              className={`font-handwritten text-stone-300 text-xs cursor-pointer hover:text-stone-500`}
+              onClick={() => startEditBase('first_heard_at', word.first_heard_at)}
             >
               {fmtShort(word.first_heard_at)}
             </span>
@@ -447,8 +441,8 @@ function WordRow({
                 />
               ) : (
                 <span
-                  className={`font-display text-lg text-terracotta/80 italic ${isAuthenticated ? 'cursor-pointer hover:underline decoration-dotted' : ''}`}
-                  onClick={() => isAuthenticated && startEdit(v.id, 'variant', v.variant)}
+                  className={`font-display text-lg text-terracotta/80 italic cursor-pointer hover:underline decoration-dotted`}
+                  onClick={() => startEdit(v.id, 'variant', v.variant)}
                 >
                   {v.variant}
                 </span>
@@ -467,23 +461,21 @@ function WordRow({
                 />
               ) : (
                 <span
-                  className={`font-handwritten text-stone-300 text-xs ${isAuthenticated ? 'cursor-pointer hover:text-stone-500' : ''}`}
-                  onClick={() => isAuthenticated && startEdit(v.id, 'recorded_at', v.recorded_at)}
+                  className={`font-handwritten text-stone-300 text-xs cursor-pointer hover:text-stone-500`}
+                  onClick={() => startEdit(v.id, 'recorded_at', v.recorded_at)}
                 >
                   {fmtShort(v.recorded_at)}
                 </span>
               )}
 
               {/* Delete variant */}
-              {isAuthenticated && (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteVariant(v.id)}
-                  className="absolute -top-1 -right-2 opacity-0 group-hover/variant:opacity-100 transition-opacity text-stone-300 hover:text-red-400 text-xs leading-none"
-                >
-                  ✕
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => handleDeleteVariant(v.id)}
+                className="absolute -top-1 -right-2 opacity-0 group-hover/variant:opacity-100 transition-opacity text-stone-300 hover:text-red-400 text-xs leading-none"
+              >
+                ✕
+              </button>
             </div>
           </div>
         ))}
@@ -501,25 +493,23 @@ function WordRow({
           <span className="font-handwritten text-stone-400 text-sm whitespace-nowrap">
             {fmtDate(word.first_heard_at)}
           </span>
-          {isAuthenticated && (
-            <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button
-                type="button"
-                onClick={() => setAddingVariant(true)}
-                className="text-stone-300 hover:text-terracotta text-xs leading-none mt-0.5"
-                title="Legg til variant"
-              >
-                +
-              </button>
-              <button
-                type="button"
-                onClick={() => onDeleteWord(word.id)}
-                className="text-stone-300 hover:text-red-400 text-xs leading-none mt-0.5 flex-shrink-0"
-              >
-                ✕
-              </button>
-            </div>
-          )}
+          <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+            <button
+              type="button"
+              onClick={() => setAddingVariant(true)}
+              className="text-stone-300 hover:text-terracotta text-xs leading-none mt-0.5"
+              title="Legg til variant"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={() => onDeleteWord(word.id)}
+              className="text-stone-300 hover:text-red-400 text-xs leading-none mt-0.5 flex-shrink-0"
+            >
+              ✕
+            </button>
+          </div>
         </div>
       </div>
       {addingVariant && (

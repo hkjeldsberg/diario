@@ -1,11 +1,12 @@
 import { hasToken } from '@/lib/token-store'
 import ConnectButton from './ConnectButton'
 
-export default async function InnstillingerPage({
-  searchParams,
-}: {
-  searchParams: { connected?: string; error?: string }
-}) {
+export default async function InnstillingerPage(
+  props: {
+    searchParams: Promise<{ connected?: string; error?: string }>
+  }
+) {
+  const searchParams = await props.searchParams;
   const [gmailOk, photosOk, photosPartnerOk] = await Promise.all([
     hasToken('gmail', 'primary'),
     hasToken('photos', 'primary'),

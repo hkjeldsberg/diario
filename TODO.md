@@ -1,3 +1,34 @@
+# 2026-11-02
+## Completed
+- [x] Image order should be editable, eg. i should be able to on pc just drag image to where i want it in grid or on mobile when finger-hold it should be come movable and then let me drag it to where i want → `SortableImageGrid`: mouse drag; touch = hold ~350 ms then drag; saves on drop (also in "Nytt minne" previews)
+- [x] Text boxes when editing or writing new entries are a little small, can these be bigger and adjustable? → editor auto-fits text (min 240px) + vertical resize; new-entry textarea 10 rows, resizable
+- [x] Image grids on diary entries create a separate column just for pictures, however if i have more text than images the text is broken also below the last image. In this case, could the text continue below the last images? → image grid floats on desktop so text wraps underneath; mobile unchanged (text, then images)
+- [x] when i hover over images they zoom and display the original image, can you instead just zoom into the cropped image (e.g. the image the user initially sees in the grid)? → zoom now scales the cropped tile (object-cover), no switch to uncropped
+- [x] When photos are loading from google photos (after having selected and continued from google photos) - can you make it more clear / inditace / have a loader for the photos or skeleton or some sort of indication? → spinner pill "Velg bilder i Google Photos-fanen…", then per-photo skeleton tiles + "Henter N bilder…"; picker API split into poll (GET) / import (POST, 4 parallel, EXIF-rotate); Avbryt now really stops polling
+
+## Code review improvements (2026-11-02)
+### Batch 1 — security & bugs
+- [x] OAuth CSRF: sealed `state` (iron-session, 10 min expiry) + `lax` nonce cookie verified in callback
+- [x] OAuth `userId` whitelisted (`primary` | `partner`) instead of free-form query param
+- [x] Sanitize letter HTML with DOMPurify before rendering (LetterCard)
+- [x] Tab date ranges: no overlap on boundary days (entry showed in two tabs)
+### Batch 2 — deps & Gmail
+- [x] `npm audit fix` (dompurify, nanoid, ws, qs, postcss) + sharp 0.34 → 0.35.5 (libvips/libheif CVEs)
+- [x] Gmail body extraction: recurse MIME tree, prefer text/html → text/plain, skip attached files
+- [x] Postboks perf: parallel message fetch (concurrency 10); images via `/api/emails/[id]/parts/[partId]` (immutable cache, raster-only, diary-address check) instead of base64 in page payload
+### Batch 3 — Next 16 upgrade
+- [x] Next 14.2.35 → 16.4.4, React 18 → 19 (clears critical Next + bundled postcss advisories)
+- [x] Codemods: async `cookies()` / `params` / `searchParams` (20 files); `middleware.ts` → `proxy.ts`
+- [x] Removed dead `lint` script (`next lint` gone in 16; ESLint was never installed)
+### Batch 4 — cleanup
+- [x] `@anthropic-ai/sdk` 0.89 → 1.4 (devDependency; OCR scripts API-compatible) — `npm audit`: 0 vulnerabilities
+- [x] Removed/deleted media moved to `trash/` in bucket (recoverable, not hard-deleted); skipped if another entry still uses the file — `lib/storage.ts`
+- [x] 4 diary tab pages → `components/layout/DiaryTabPage.tsx`; subtitles moved to `TAB_DEFINITIONS`
+- [x] `MinimalCookieStore` casts → `getSession()`; always-true `isAuthenticated` prop removed from 6 components
+- [x] Growth records: `PATCH`/`DELETE /api/growth/[id]` (validated) + "Alle målinger" list with inline edit / confirm-delete
+- [x] Removed redundant `@types/dompurify` + `@types/sharp` (packages ship own types); `@anthropic-ai/sdk`, `dotenv` → devDependencies
+- [x] `supabase/migrations/002_words.sql` reconstructed from live schema (word_entries + word_variants, idempotent)
+
 # 2026-06-24
 ## Completed
 - [x] Update favicon + Apple touch icon to Apple-style rounded square (white squircle bg behind duck)

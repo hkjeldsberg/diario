@@ -4,7 +4,7 @@ import { SessionData, sessionOptions } from './session'
 import { NextResponse } from 'next/server'
 
 export async function requireAuth(): Promise<NextResponse | null> {
-  const cookieStore = cookies()
+  const cookieStore = await cookies()
   const session = await getIronSession<SessionData>(cookieStore, sessionOptions)
 
   if (!session.isLoggedIn) {
@@ -15,6 +15,6 @@ export async function requireAuth(): Promise<NextResponse | null> {
 }
 
 export async function getSession() {
-  const cookieStore = cookies()
+  const cookieStore = await cookies()
   return getIronSession<SessionData>(cookieStore, sessionOptions)
 }

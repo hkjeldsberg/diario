@@ -124,6 +124,17 @@ Token counts below are approximate, based on tool use output metadata where avai
 | Apple-style rounded-square icons (favicon + apple touch + ico) | ~8k | ~1.5k | scripts/gen-rounded-icons.mjs; regenerated public/favicon/* PNGs + favicon.ico + app/favicon.ico with baked white squircle bg (rx 22%) behind duck |
 | **Day Total** | **~8k** | **~1.5k** | **~9.5k tokens** |
 
+#### 2026-11-02
+
+| Task | Input Tokens | Output Tokens | Notes |
+|---|---|---|---|
+| Codebase review — 14 improvement findings logged in TODO.md | ~70k | ~4k | security/bugs/perf/cleanup sweep, npm audit, tsc |
+| Batch 1 fixes: OAuth sealed state + nonce cookie, userId whitelist, letter HTML sanitize, tab range overlap | ~45k | ~6k | lib/oauth-state.ts; connect/callback routes; LetterCard; lib/tabs.ts; verified via curl against dev server |
+| Batch 2: npm audit fix + sharp 0.35.5; Gmail recursive body parsing, parallel fetch, attachment route | ~60k | ~8k | lib/gmail.ts rewrite; app/api/emails/[id]/parts/[partId]; synthetic MIME + mocked-Gmail tests |
+| Batch 3: Next 14 → 16 + React 19 upgrade (codemods, build, prod smoke test via curl + Chrome) | ~70k | ~6k | 20 files async-API codemod; middleware.ts → proxy.ts; verified all pages/APIs/auth/OAuth, no hydration errors |
+| Batch 4: 5 UX features (drag-reorder grid, bigger editors, text wrap under images, cropped zoom, Google Photos loading states) + 7 cleanup items | ~230k | ~30k | SortableImageGrid, usePhotosPicker, picker GET/POST split, growth edit/delete, storage trash, DiaryTabPage, isAuthenticated removal, deps, 002 migration; API tests on temp records + Chrome UI tests |
+| **Day Total** | **~475k** | **~54k** | **~529k tokens** |
+
 #### Polishing Phase Total
 
 | | Input Tokens | Output Tokens | Total |
@@ -131,6 +142,7 @@ Token counts below are approximate, based on tool use output metadata where avai
 | 2026-04-16 | ~196k | ~29.5k | ~225.5k |
 | 2026-04-17 | ~37k | ~7k | ~44k |
 | 2026-04-19 | ~15k | ~3.3k | ~18.3k |
+| 2026-11-02 | ~475k | ~54k | ~529k |
 | **All days** | **~248k** | **~39.8k** | **~287.8k tokens** |
 
 ### Grand Total

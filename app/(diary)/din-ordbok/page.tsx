@@ -1,23 +1,8 @@
-import { cookies } from 'next/headers'
-import { getIronSession } from 'iron-session'
-import { SessionData, sessionOptions } from '@/lib/session'
 import { supabaseAdmin } from '@/lib/supabase'
 import { WordEntry, WordVariant } from '@/lib/types'
 import OrdbokContent from '@/components/ui/OrdbokContent'
 
-interface MinimalCookieStore {
-  get: (name: string) => { name: string; value: string } | undefined
-  set: (...args: unknown[]) => void
-}
-
 export default async function DinOrdbokPage() {
-  const cookieStore = cookies()
-  const session = await getIronSession<SessionData>(
-    cookieStore as unknown as MinimalCookieStore,
-    sessionOptions
-  )
-  const isAuthenticated = session.isLoggedIn === true
-
   let words: WordEntry[] = []
 
   try {
@@ -34,5 +19,5 @@ export default async function DinOrdbokPage() {
     // env vars not set — empty state
   }
 
-  return <OrdbokContent initialWords={words} isAuthenticated={isAuthenticated} />
+  return <OrdbokContent initialWords={words} />
 }

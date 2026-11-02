@@ -1,20 +1,22 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import Image from 'next/image'
 import { motion } from 'motion/react'
 import { Entry } from '@/lib/types'
 import { compressImage } from '@/lib/compressImage'
+import { usePhotosPicker } from '@/lib/usePhotosPicker'
+import SortableImageGrid from './SortableImageGrid'
+import Spinner from './Spinner'
 
 interface DiaryEntryProps {
   entry: Entry
-  isAuthenticated?: boolean
   onUpdate?: (updated: Entry) => void
   onDelete?: (id: string) => void
   index?: number
 }
 
-export default function DiaryEntry({ entry, isAuthenticated, onUpdate, onDelete, index = 0 }: DiaryEntryProps) {
+export default function DiaryEntry({ entry, onUpdate, onDelete, index = 0 }: DiaryEntryProps) {
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null)
   const [error, setError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
@@ -33,11 +35,27 @@ export default function DiaryEntry({ entry, isAuthenticated, onUpdate, onDelete,
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
-  // Picker state
-  const [pickerPolling, setPickerPolling] = useState(false)
+  // Hovered image (zooms the cropped tile). Tracked by URL, not index, so it survives reordering.
+  const [hoveredUrl, setHoveredUrl] = useState<string | null>(null)
 
-  // Hovered image index for uncropped zoom
-  const [hoveredImgIndex, setHoveredImgIndex] = useState<number | null>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  // Size the editor to fit the existing text when it opens (user can still drag to resize).
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!editing || !el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.max(240, el.scrollHeight + 4)}px`
+  }, [editing])
+
+  // Always read the latest media list in async callbacks (picker import can finish after other edits).
+  const mediaRef = useRef(entry.media_urls ?? [])
+  mediaRef.current = entry.media_urls ?? []
+
+  const picker = usePhotosPicker(
+    (urls) => saveMediaUrls([...mediaRef.current, ...urls], 'Kunne ikke lagre bilder'),
+    setError
+  )
 
   const formattedDate = new Date(entry.date).toLocaleDateString('nb-NO', {
     day: 'numeric',
@@ -94,7 +112,6 @@ export default function DiaryEntry({ entry, isAuthenticated, onUpdate, onDelete,
   }
 
   function handleDateClick() {
-    if (!isAuthenticated) return
     setEditDateValue(entry.date)
     setEditingDate(true)
   }
@@ -166,63 +183,45 @@ export default function DiaryEntry({ entry, isAuthenticated, onUpdate, onDelete,
     onDelete?.(entry.id)
   }
 
-  async function handleRemoveImage(index: number) {
-    const updatedUrls = (entry.media_urls ?? []).filter((_, i) => i !== index)
+  async function saveMediaUrls(urls: string[], errorMsg: string) {
+    const previous = entry
+    onUpdate?.({ ...entry, media_urls: urls }) // optimistic
     const patchRes = await fetch(`/api/entries/${entry.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ media_urls: updatedUrls }),
+      body: JSON.stringify({ media_urls: urls }),
     })
-    if (patchRes.ok) onUpdate?.(await patchRes.json())
-    else setError('Kunne ikke slette bildet')
-  }
-
-  async function handlePickerImport() {
-    const res = await fetch('/api/photos/picker/create', { method: 'POST' })
-    if (!res.ok) return
-    const { sessionId, pickerUri } = await res.json()
-    setPickerPolling(true)
-    window.open(pickerUri, '_blank', 'noopener')
-
-    const POLL_INTERVAL = 3000
-    const TIMEOUT = 5 * 60 * 1000
-    const startTime = Date.now()
-
-    const poll = async () => {
-      if (Date.now() - startTime > TIMEOUT) { setPickerPolling(false); return }
-      const pollRes = await fetch(`/api/photos/picker/${sessionId}`)
-      if (!pollRes.ok) { setPickerPolling(false); return }
-      const data = await pollRes.json()
-      if (data.ready) {
-        setPickerPolling(false)
-        if (!data.urls?.length) return
-        const updatedUrls = [...(entry.media_urls ?? []), ...data.urls]
-        const patchRes = await fetch(`/api/entries/${entry.id}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ media_urls: updatedUrls }),
-        })
-        if (patchRes.ok) onUpdate?.(await patchRes.json())
-        else setError('Kunne ikke lagre bilder')
-      } else {
-        setTimeout(poll, POLL_INTERVAL)
-      }
+    if (patchRes.ok) {
+      onUpdate?.(await patchRes.json())
+    } else {
+      onUpdate?.(previous)
+      setError(errorMsg)
     }
-    setTimeout(poll, POLL_INTERVAL)
   }
 
-  const hasImages = (entry.media_urls?.length ?? 0) > 0
+  function handleRemoveImage(index: number) {
+    return saveMediaUrls((entry.media_urls ?? []).filter((_, i) => i !== index), 'Kunne ikke slette bildet')
+  }
+
+  function handleReorder(urls: string[]) {
+    setHoveredUrl(null)
+    return saveMediaUrls(urls, 'Kunne ikke lagre rekkefølgen')
+  }
+
+  const importingCount = picker.state.phase === 'importing' ? picker.state.count : 0
+  const hasImages = (entry.media_urls?.length ?? 0) > 0 || importingCount > 0
   const isOdd = index % 2 === 1
 
   // Text content block (display or edit mode)
   const textBlock = (
-    <div className="flex-1">
+    <div className="order-1">
       {editing ? (
         <>
           <textarea
+            ref={textareaRef}
             value={editText}
             onChange={(e) => setEditText(e.target.value)}
-            className="font-body text-stone-700 leading-relaxed w-full border border-dusty-rose/40 rounded-lg p-3 resize-none min-h-[120px] focus:outline-none focus:ring-1 focus:ring-terracotta/40"
+            className="font-body text-stone-700 leading-relaxed w-full border border-dusty-rose/40 rounded-lg p-3 resize-y min-h-[240px] focus:outline-none focus:ring-1 focus:ring-terracotta/40"
           />
           <div className="flex items-center gap-2 mt-2">
             {saving && (
@@ -256,44 +255,62 @@ export default function DiaryEntry({ entry, isAuthenticated, onUpdate, onDelete,
     </div>
   )
 
-  // Side images block — polaroid grid (2-col when 2+ images, 1-col for single)
+  // Side images block — draggable polaroid grid. On desktop it floats beside the text so
+  // longer text wraps underneath it; on mobile it stacks below the text.
   const imagesBlock = hasImages ? (
-    <div className="md:w-2/5 md:flex-shrink-0 overflow-visible">
-      <div className="grid grid-cols-2 gap-3 overflow-visible">
-        {entry.media_urls!.map((url, i) => {
+    <div className={`order-2 md:w-2/5 overflow-visible md:mb-4 ${isOdd ? 'md:float-left md:mr-6' : 'md:float-right md:ml-6'}`}>
+      <SortableImageGrid
+        items={entry.media_urls ?? []}
+        enabled={importingCount === 0}
+        onReorder={handleReorder}
+        renderItem={(url, i, { dragging, anyDragging }) => {
           const rot = ((i % 5) - 2) * 2.5
+          const zoomed = !anyDragging && hoveredUrl === url
           return (
             <motion.div
-              key={i}
-              className="relative group/img bg-white p-2 pb-7 shadow-md cursor-pointer select-none"
+              layout
+              className={`relative group/img bg-white p-2 pb-7 select-none ${dragging ? 'shadow-xl ring-2 ring-terracotta/50' : 'shadow-md'}`}
               initial={{ rotate: 0, opacity: 0, y: -8 }}
-              animate={{ rotate: rot, opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 60, damping: 12, delay: i * 0.06, opacity: { duration: 0.3 } }}
-              whileHover={{ scale: 2, zIndex: 50, rotate: 0, transition: { type: 'spring', stiffness: 150, damping: 20 } }}
-              style={{ willChange: 'transform', transformOrigin: 'center center' }}
-              onHoverStart={() => setHoveredImgIndex(i)}
-              onHoverEnd={() => setHoveredImgIndex(null)}
+              animate={{ rotate: zoomed || dragging ? 0 : rot, opacity: 1, y: 0, scale: dragging ? 1.06 : zoomed ? 2 : 1 }}
+              transition={{ type: 'spring', stiffness: 150, damping: 20, opacity: { duration: 0.3 } }}
+              style={{ willChange: 'transform', transformOrigin: 'center center', zIndex: zoomed || dragging ? 50 : 1 }}
+              onHoverStart={() => { if (!anyDragging) setHoveredUrl(url) }}
+              onHoverEnd={() => setHoveredUrl((h) => (h === url ? null : h))}
             >
               <div className="relative w-full aspect-square overflow-hidden bg-white">
                 <Image
                   src={url}
                   alt={`Bilde ${i + 1} fra ${formattedDate}`}
                   fill
-                  className={`transition-all duration-200 ${hoveredImgIndex === i ? 'object-contain' : 'object-cover'}`}
+                  draggable={false}
+                  className="object-cover pointer-events-none"
                   sizes="(min-width: 768px) 25vw, 50vw"
                 />
               </div>
-              {isAuthenticated && (
+              {!anyDragging && (
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); handleRemoveImage(i) }}
                   className="absolute top-1 right-1 opacity-0 group-hover/img:opacity-100 transition-opacity bg-white/90 rounded-full w-5 h-5 flex items-center justify-center text-xs text-stone-400 hover:text-red-500 shadow-sm z-10"
+                  aria-label="Fjern bilde"
                 >✕</button>
               )}
             </motion.div>
           )
-        })}
-      </div>
+        }}
+        trailing={Array.from({ length: importingCount }, (_, i) => (
+          <div key={`skeleton-${i}`} className="bg-white p-2 pb-7 shadow-md" aria-hidden="true">
+            <div className="w-full aspect-square bg-cream-dark animate-pulse flex items-center justify-center text-stone-400">
+              <Spinner className="w-5 h-5" />
+            </div>
+          </div>
+        ))}
+      />
+      {(entry.media_urls?.length ?? 0) > 1 && importingCount === 0 && (
+        <p className="font-body text-[11px] text-stone-400 mt-2 text-center md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+          Dra for å endre rekkefølge · hold inne på mobil
+        </p>
+      )}
     </div>
   ) : null
 
@@ -331,101 +348,105 @@ export default function DiaryEntry({ entry, isAuthenticated, onUpdate, onDelete,
         ) : (
           <time
             dateTime={entry.date}
-            className={`font-handwritten text-terracotta text-lg${isAuthenticated ? ' cursor-pointer hover:underline decoration-dotted' : ''}`}
+            className={`font-handwritten text-terracotta text-lg cursor-pointer hover:underline decoration-dotted`}
             onClick={handleDateClick}
           >
             {formattedDate}
           </time>
         )}
 
-        {isAuthenticated && (
-          <div className="flex items-center gap-2">
-            {uploadProgress !== null && (
-              <span className="font-body text-xs text-stone-400">
-                {uploadProgress.current}/{uploadProgress.total}
-              </span>
-            )}
-            {!editing && (
-              <button
-                type="button"
-                onClick={handleEditClick}
-                className="opacity-0 group-hover:opacity-100 transition-opacity text-xs font-body text-sage hover:text-sage/70"
-                title="Rediger tekst"
-              >
-                Rediger
-              </button>
-            )}
+        <div className="flex items-center gap-2">
+          {uploadProgress !== null && (
+            <span className="font-body text-xs text-stone-400">
+              {uploadProgress.current}/{uploadProgress.total}
+            </span>
+          )}
+          {!editing && (
             <button
               type="button"
-              onClick={() => fileRef.current?.click()}
-              disabled={uploadProgress !== null}
-              className="opacity-0 group-hover:opacity-100 transition-opacity text-xs font-body text-sage hover:text-sage/70 flex items-center gap-1 disabled:opacity-40"
-              title="Legg til bilde"
+              onClick={handleEditClick}
+              className="opacity-0 group-hover:opacity-100 transition-opacity text-xs font-body text-sage hover:text-sage/70"
+              title="Rediger tekst"
             >
-              <span className="text-base leading-none">+</span> Bilde
+              Rediger
             </button>
-            {pickerPolling ? (
-              <span className="text-xs font-body text-stone-400 flex items-center gap-1">
-                <span className="animate-pulse">•</span> Photos...
-                <button type="button" onClick={() => setPickerPolling(false)} className="text-terracotta">✕</button>
-              </span>
-            ) : (
+          )}
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={uploadProgress !== null}
+            className="opacity-0 group-hover:opacity-100 transition-opacity text-xs font-body text-sage hover:text-sage/70 flex items-center gap-1 disabled:opacity-40"
+            title="Legg til bilde"
+          >
+            <span className="text-base leading-none">+</span> Bilde
+          </button>
+          {picker.state.phase === 'waiting' ? (
+            <span className="text-xs font-body text-stone-500 flex items-center gap-1.5 bg-sage/10 rounded-full px-2.5 py-1">
+              <Spinner className="w-3 h-3 text-sage" /> Velg bilder i Google Photos-fanen…
+              <button type="button" onClick={picker.cancel} className="text-terracotta hover:underline ml-1">Avbryt</button>
+            </span>
+          ) : picker.state.phase === 'importing' ? (
+            <span className="text-xs font-body text-stone-500 flex items-center gap-1.5 bg-sage/10 rounded-full px-2.5 py-1">
+              <Spinner className="w-3 h-3 text-sage" /> Henter {picker.state.count} {picker.state.count === 1 ? 'bilde' : 'bilder'}…
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={picker.start}
+              disabled={uploadProgress !== null}
+              className="opacity-0 group-hover:opacity-100 transition-opacity text-xs font-body text-sage hover:text-sage/70 disabled:opacity-40"
+              title="Importer fra Google Photos"
+            >
+              Google Photos
+            </button>
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*,video/*"
+            multiple
+            onChange={handleFileChange}
+            className="hidden"
+          />
+          {confirmDelete ? (
+            <span className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={handlePickerImport}
-                disabled={uploadProgress !== null}
-                className="opacity-0 group-hover:opacity-100 transition-opacity text-xs font-body text-sage hover:text-sage/70 disabled:opacity-40"
-                title="Importer fra Google Photos"
+                onClick={handleDelete}
+                disabled={deleting}
+                className="text-xs font-body text-red-500 hover:text-red-700 disabled:opacity-50"
               >
-                Google Photos
+                {deleting ? '...' : 'Bekreft'}
               </button>
-            )}
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*,video/*"
-              multiple
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            {confirmDelete ? (
-              <span className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  disabled={deleting}
-                  className="text-xs font-body text-red-500 hover:text-red-700 disabled:opacity-50"
-                >
-                  {deleting ? '...' : 'Bekreft'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  disabled={deleting}
-                  className="text-xs font-body text-stone-400 hover:text-stone-600"
-                >
-                  Avbryt
-                </button>
-              </span>
-            ) : (
               <button
                 type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="opacity-0 group-hover:opacity-100 transition-opacity text-xs font-body text-stone-400 hover:text-red-500"
-                title="Slett innlegg"
+                onClick={() => setConfirmDelete(false)}
+                disabled={deleting}
+                className="text-xs font-body text-stone-400 hover:text-stone-600"
               >
-                Slett
+                Avbryt
               </button>
-            )}
-          </div>
-        )}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="opacity-0 group-hover:opacity-100 transition-opacity text-xs font-body text-stone-400 hover:text-red-500"
+              title="Slett innlegg"
+            >
+              Slett
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Body: text first on mobile, two-column on desktop when images exist */}
       {hasImages ? (
-        <div className={`flex flex-col gap-4 md:flex-row md:gap-6 md:items-start${isOdd ? ' md:flex-row-reverse' : ''}`}>
-          {textBlock}
+        // Mobile: flex column (text, then images). Desktop: block with floated images
+        // so text flows beside and then below the grid. Images come first in the DOM for the float.
+        <div className="flex flex-col gap-4 md:block md:flow-root">
           {imagesBlock}
+          {textBlock}
         </div>
       ) : (
         textBlock

@@ -6,7 +6,6 @@ import type { WhoRow } from '@/app/(diary)/din-utvikling/page'
 
 interface UtviklingContentProps {
   initialRecords: GrowthRecord[]
-  isAuthenticated: boolean
   birthDateISO: string
   whoWeight: WhoRow[]
   whoHeight: WhoRow[]
@@ -217,10 +216,109 @@ function LineChart({ data, unit, color, decimals = 1, whoData, birthDateISO }: L
   )
 }
 
+// ── Measurement list row (view / inline edit / delete) ─────────────────────
+
+const inputCls = 'w-full border border-dusty-rose/40 rounded-lg px-2 py-1 font-body text-sm text-stone-700 bg-transparent outline-none focus:border-terracotta/60'
+
+function RecordRow({ record, onSaved, onDeleted }: {
+  record: GrowthRecord
+  onSaved: (r: GrowthRecord) => void
+  onDeleted: (id: string) => void
+}) {
+  const [mode, setMode] = useState<'view' | 'edit' | 'confirm'>('view')
+  const [form, setForm] = useState({ recorded_at: record.recorded_at, weight_kg: '', height_cm: '' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  function startEdit() {
+    setForm({
+      recorded_at: record.recorded_at,
+      weight_kg: record.weight_kg?.toString() ?? '',
+      height_cm: record.height_cm?.toString() ?? '',
+    })
+    setError('')
+    setMode('edit')
+  }
+
+  async function save() {
+    if (!form.weight_kg && !form.height_cm) { setError('Fyll inn minst én verdi'); return }
+    setBusy(true); setError('')
+    const res = await fetch(`/api/growth/${record.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        recorded_at: form.recorded_at,
+        weight_kg: form.weight_kg ? parseFloat(form.weight_kg) : null,
+        height_cm: form.height_cm ? parseFloat(form.height_cm) : null,
+      }),
+    })
+    setBusy(false)
+    if (!res.ok) { setError('Kunne ikke lagre'); return }
+    onSaved(await res.json())
+    setMode('view')
+  }
+
+  async function remove() {
+    setBusy(true)
+    const res = await fetch(`/api/growth/${record.id}`, { method: 'DELETE' })
+    setBusy(false)
+    if (!res.ok) { setError('Kunne ikke slette'); setMode('view'); return }
+    onDeleted(record.id)
+  }
+
+  if (mode === 'edit') {
+    return (
+      <li className="py-3 space-y-2">
+        <div className="grid grid-cols-3 gap-2">
+          <input type="date" value={form.recorded_at} className={inputCls}
+            onChange={(e) => setForm((f) => ({ ...f, recorded_at: e.target.value }))} />
+          <input type="number" step="0.01" min="0" placeholder="kg" value={form.weight_kg} className={inputCls}
+            onChange={(e) => setForm((f) => ({ ...f, weight_kg: e.target.value }))} />
+          <input type="number" step="0.1" min="0" placeholder="cm" value={form.height_cm} className={inputCls}
+            onChange={(e) => setForm((f) => ({ ...f, height_cm: e.target.value }))} />
+        </div>
+        {error && <p className="font-body text-xs text-red-500">{error}</p>}
+        <div className="flex gap-3">
+          <button type="button" onClick={save} disabled={busy}
+            className="font-body text-xs px-3 py-1 bg-terracotta text-cream rounded-lg hover:bg-terracotta/80 disabled:opacity-50">
+            {busy ? 'Lagrer…' : 'Lagre'}
+          </button>
+          <button type="button" onClick={() => setMode('view')} disabled={busy}
+            className="font-body text-xs text-stone-500 hover:text-stone-700">Avbryt</button>
+        </div>
+      </li>
+    )
+  }
+
+  return (
+    <li className="py-2.5 flex items-center gap-3 font-body text-sm text-stone-700 group/row">
+      <span className="w-28 text-stone-500">{fmtDate(record.recorded_at)}</span>
+      <span className="w-20">{record.weight_kg != null ? `${Number(record.weight_kg).toFixed(2)} kg` : '—'}</span>
+      <span className="w-20">{record.height_cm != null ? `${Number(record.height_cm).toFixed(1)} cm` : '—'}</span>
+      <span className="ml-auto flex items-center gap-3 text-xs">
+        {error && <span className="text-red-500">{error}</span>}
+        {mode === 'confirm' ? (
+          <>
+            <button type="button" onClick={remove} disabled={busy} className="text-red-500 hover:text-red-700 disabled:opacity-50">
+              {busy ? '…' : 'Bekreft'}
+            </button>
+            <button type="button" onClick={() => setMode('view')} className="text-stone-400 hover:text-stone-600">Avbryt</button>
+          </>
+        ) : (
+          <span className="flex gap-3 md:opacity-0 md:group-hover/row:opacity-100 transition-opacity">
+            <button type="button" onClick={startEdit} className="text-sage hover:text-sage/70">Rediger</button>
+            <button type="button" onClick={() => setMode('confirm')} className="text-stone-400 hover:text-red-500">Slett</button>
+          </span>
+        )}
+      </span>
+    </li>
+  )
+}
+
 // ── Main component ──────────────────────────────────────────────────────────
 
 export default function UtviklingContent({
-  initialRecords, isAuthenticated, birthDateISO, whoWeight, whoHeight,
+  initialRecords, birthDateISO, whoWeight, whoHeight,
 }: UtviklingContentProps) {
   const [records, setRecords] = useState<GrowthRecord[]>(initialRecords)
   const [adding, setAdding] = useState(false)
@@ -270,7 +368,7 @@ export default function UtviklingContent({
           <h2 className="font-display text-3xl text-stone-800 mb-2">Din utvikling</h2>
           <p className="font-handwritten text-sage text-xl">Vekst og høyde over tid</p>
         </div>
-        {isAuthenticated && !adding && (
+        {!adding && (
           <button onClick={() => setAdding(true)} className="font-body text-sm text-terracotta hover:text-terracotta/70 transition-colors">
             + Ny måling
           </button>
@@ -346,6 +444,24 @@ export default function UtviklingContent({
             <LineChart data={heightData} unit="cm" color="#8FAF8A" decimals={1}
               whoData={whoHeight} birthDateISO={birthDateISO} />
           </div>
+        )}
+        {records.length > 0 && (
+          <details className="bg-white/60 rounded-xl border border-dusty-rose/30 px-5 py-3 group/list">
+            <summary className="font-body text-sm font-medium text-stone-600 cursor-pointer select-none py-1">
+              Alle målinger ({records.length})
+            </summary>
+            <ul className="divide-y divide-dusty-rose/20 mt-2">
+              {[...records].reverse().map((r) => (
+                <RecordRow
+                  key={r.id}
+                  record={r}
+                  onSaved={(updated) => setRecords((prev) =>
+                    prev.map((p) => (p.id === updated.id ? updated : p)).sort((a, b) => a.recorded_at.localeCompare(b.recorded_at)))}
+                  onDeleted={(id) => setRecords((prev) => prev.filter((p) => p.id !== id))}
+                />
+              ))}
+            </ul>
+          </details>
         )}
         {records.length === 0 && !adding && (
           <p className="font-body text-stone-400 text-sm italic text-center mt-16">Ingen målinger ennå.</p>

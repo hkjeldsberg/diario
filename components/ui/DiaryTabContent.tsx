@@ -7,7 +7,6 @@ import AddEntryForm from './AddEntryForm'
 
 interface DiaryTabContentProps {
   initialEntries: Entry[]
-  isAuthenticated: boolean
   minDate: string
   maxDate: string
   tabKey: string
@@ -17,7 +16,6 @@ interface DiaryTabContentProps {
 
 export default function DiaryTabContent({
   initialEntries,
-  isAuthenticated,
   minDate,
   maxDate,
   tabKey,
@@ -56,7 +54,6 @@ export default function DiaryTabContent({
             <DiaryEntry
               key={entry.id}
               entry={entry}
-              isAuthenticated={isAuthenticated}
               onUpdate={handleUpdateEntry}
               onDelete={handleDeleteEntry}
               index={index}
@@ -66,14 +63,12 @@ export default function DiaryTabContent({
       )}
 
       {/* Add entry form — only shown when authenticated */}
-      {isAuthenticated && (
-        <AddEntryForm
-          tabKey={tabKey}
-          minDate={minDate}
-          maxDate={maxDate}
-          onSuccess={handleNewEntry}
-        />
-      )}
+      <AddEntryForm
+        tabKey={tabKey}
+        minDate={minDate}
+        maxDate={maxDate}
+        onSuccess={handleNewEntry}
+      />
     </div>
   )
 }

@@ -3,6 +3,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Letter } from '@/lib/types'
 
+// Letter HTML comes from a contentEditable editor (pasted HTML survives), so
+// sanitize before rendering. DOMPurify needs the DOM — body only renders client-side.
+function sanitizeLetterHtml(html: string): string {
+  if (typeof window === 'undefined') return ''
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const DOMPurify = require('dompurify')
+  return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } })
+}
+
 function fmtDate(iso: string) {
   try {
     return new Date(iso).toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -26,7 +35,7 @@ function ToolbarButton({ onClick, title, children }: { onClick: () => void; titl
 
 function RichEditor({ value, onChange, placeholder }: { value: string; onChange: (html: string) => void; placeholder?: string }) {
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (ref.current) ref.current.innerHTML = value }, [])
+  useEffect(() => { if (ref.current) ref.current.innerHTML = sanitizeLetterHtml(value) }, [])
   function exec(command: string) { document.execCommand(command, false); ref.current?.focus() }
   return (
     <div className="border border-dusty-rose/40 rounded-lg overflow-hidden focus-within:border-terracotta/60 transition-colors">
@@ -49,12 +58,11 @@ function RichEditor({ value, onChange, placeholder }: { value: string; onChange:
 
 interface LetterCardProps {
   letter: Letter
-  isAuthenticated: boolean
   onUpdate: (updated: Letter) => void
   onDelete: (id: string) => void
 }
 
-export default function LetterCard({ letter, isAuthenticated, onUpdate, onDelete }: LetterCardProps) {
+export default function LetterCard({ letter, onUpdate, onDelete }: LetterCardProps) {
   const [expanded, setExpanded] = useState(false)
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState({ title: letter.title, content: letter.content, written_at: letter.written_at })
@@ -148,24 +156,22 @@ export default function LetterCard({ letter, isAuthenticated, onUpdate, onDelete
         <div className="px-5 pb-5 pt-0 border-t border-cream-dark" onClick={(e) => e.stopPropagation()}>
           <div
             className="mt-4 font-normal text-stone-700 text-sm leading-relaxed [&_*]:!text-sm [&_*]:!font-[inherit] [&_p]:my-1"
-            dangerouslySetInnerHTML={{ __html: letter.content }}
+            dangerouslySetInnerHTML={{ __html: sanitizeLetterHtml(letter.content) }}
           />
-          {isAuthenticated && (
-            <div className="flex gap-3 mt-4 pt-3 border-t border-dusty-rose/20">
-              <button
-                onClick={() => setEditing(true)}
-                className="font-body text-xs text-stone-400 hover:text-terracotta transition-colors"
-              >
-                Rediger
-              </button>
-              <button
-                onClick={handleDelete}
-                className="font-body text-xs text-stone-400 hover:text-red-400 transition-colors"
-              >
-                Slett
-              </button>
-            </div>
-          )}
+          <div className="flex gap-3 mt-4 pt-3 border-t border-dusty-rose/20">
+            <button
+              onClick={() => setEditing(true)}
+              className="font-body text-xs text-stone-400 hover:text-terracotta transition-colors"
+            >
+              Rediger
+            </button>
+            <button
+              onClick={handleDelete}
+              className="font-body text-xs text-stone-400 hover:text-red-400 transition-colors"
+            >
+              Slett
+            </button>
+          </div>
         </div>
       )}
     </article>

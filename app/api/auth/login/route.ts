@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid password' }, { status: 401 })
     }
 
-    const cookieStore = cookies()
+    const cookieStore = await cookies()
     const session = await getIronSession<SessionData>(cookieStore, sessionOptions)
     session.isLoggedIn = true
     session.userId = matchedUserId

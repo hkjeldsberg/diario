@@ -8,7 +8,6 @@ import LetterCard from './LetterCard'
 interface PostboksContentProps {
   emails: EmailMessage[]
   initialLetters: Letter[]
-  isAuthenticated: boolean
   emailError?: string
 }
 
@@ -52,7 +51,7 @@ function RichEditor({ value, onChange, placeholder }: { value: string; onChange:
   )
 }
 
-export default function PostboksContent({ emails, initialLetters, isAuthenticated, emailError }: PostboksContentProps) {
+export default function PostboksContent({ emails, initialLetters, emailError }: PostboksContentProps) {
   const [letters, setLetters] = useState<Letter[]>(initialLetters)
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState({ title: '', content: '', written_at: new Date().toISOString().split('T')[0] })
@@ -94,7 +93,7 @@ export default function PostboksContent({ emails, initialLetters, isAuthenticate
           <h2 className="font-display text-3xl text-stone-800 mb-2">Postboks</h2>
           <p className="font-handwritten text-sage text-xl">Brev til deg</p>
         </div>
-        {isAuthenticated && !adding && (
+        {!adding && (
           <button
             onClick={() => setAdding(true)}
             className="font-body text-sm text-terracotta hover:text-terracotta/70 transition-colors"
@@ -173,7 +172,6 @@ export default function PostboksContent({ emails, initialLetters, isAuthenticate
           <LetterCard
             key={`letter-${entry.item.id}`}
             letter={entry.item}
-            isAuthenticated={isAuthenticated}
             onUpdate={(updated) => setLetters((prev) => prev.map((l) => (l.id === updated.id ? updated : l)))}
             onDelete={(id) => setLetters((prev) => prev.filter((l) => l.id !== id))}
           />

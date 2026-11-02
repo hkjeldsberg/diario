@@ -1,14 +1,6 @@
-import { cookies } from 'next/headers'
-import { getIronSession } from 'iron-session'
-import { SessionData, sessionOptions } from '@/lib/session'
 import { supabaseAdmin } from '@/lib/supabase'
 import { EmailMessage, Letter } from '@/lib/types'
 import PostboksContent from '@/components/ui/PostboksContent'
-
-interface MinimalCookieStore {
-  get: (name: string) => { name: string; value: string } | undefined
-  set: (...args: unknown[]) => void
-}
 
 async function getEmails(): Promise<{ emails: EmailMessage[]; error?: string }> {
   try {
@@ -23,13 +15,6 @@ async function getEmails(): Promise<{ emails: EmailMessage[]; error?: string }> 
 }
 
 export default async function PostboksPage() {
-  const cookieStore = cookies()
-  const session = await getIronSession<SessionData>(
-    cookieStore as unknown as MinimalCookieStore,
-    sessionOptions
-  )
-  const isAuthenticated = session.isLoggedIn === true
-
   let letters: Letter[] = []
   const { emails, error } = await getEmails()
 
@@ -47,7 +32,6 @@ export default async function PostboksPage() {
     <PostboksContent
       emails={emails}
       initialLetters={letters}
-      isAuthenticated={isAuthenticated}
       emailError={error}
     />
   )

@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { unsealData } from 'iron-session'
 import { saveRefreshToken } from '@/lib/token-store'
+import { sessionOptions } from '@/lib/session'
+import { OAUTH_NONCE_COOKIE, OAUTH_STATE_TTL, OAuthState, isOAuthUserId } from '@/lib/oauth-state'
 
 const CLIENT_CONFIG: Record<string, { id: string; secret: string }> = {
   gmail: {
@@ -23,14 +26,27 @@ export async function GET(request: NextRequest) {
   if (error) return NextResponse.redirect(`${appUrl}/innstillinger?error=${error}`)
   if (!code || !state) return NextResponse.redirect(`${appUrl}/innstillinger?error=missing_params`)
 
-  let service: string, userId: string
+  // Verify sealed state (unforgeable + expiring) and that it was issued to this browser.
+  let decoded: Partial<OAuthState>
   try {
-    const decoded = JSON.parse(Buffer.from(state, 'base64').toString())
-    service = decoded.service
-    userId = decoded.userId
+    decoded = await unsealData<OAuthState>(state, {
+      password: sessionOptions.password as string,
+      ttl: OAUTH_STATE_TTL,
+    })
   } catch {
+    decoded = {}
+  }
+  const nonceCookie = request.cookies.get(OAUTH_NONCE_COOKIE)?.value
+  if (
+    !decoded.nonce ||
+    !nonceCookie ||
+    decoded.nonce !== nonceCookie ||
+    typeof decoded.service !== 'string' ||
+    !isOAuthUserId(decoded.userId)
+  ) {
     return NextResponse.redirect(`${appUrl}/innstillinger?error=invalid_state`)
   }
+  const { service, userId } = decoded
 
   const config = CLIENT_CONFIG[service]
   if (!config) return NextResponse.redirect(`${appUrl}/innstillinger?error=invalid_service`)
@@ -57,5 +73,7 @@ export async function GET(request: NextRequest) {
 
   await saveRefreshToken(service, userId, tokenData.refresh_token)
 
-  return NextResponse.redirect(`${appUrl}/innstillinger?connected=${service}_${userId}`)
+  const response = NextResponse.redirect(`${appUrl}/innstillinger?connected=${service}_${userId}`)
+  response.cookies.delete({ name: OAUTH_NONCE_COOKIE, path: '/api/auth/google' })
+  return response
 }
