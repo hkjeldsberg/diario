@@ -1,3 +1,8 @@
+# 2026-12-20
+## Completed
+- [x] Din utvikling: longer WHO reference range — range toggle Målinger / 0–2 år / 0–5 år (age-based X axis, band extends past latest measurement)
+- [x] Project review → FEATURES.md
+
 # 2026-11-02
 ## Completed
 - [x] Image order should be editable, eg. i should be able to on pc just drag image to where i want it in grid or on mobile when finger-hold it should be come movable and then let me drag it to where i want → `SortableImageGrid`: mouse drag; touch = hold ~350 ms then drag; saves on drop (also in "Nytt minne" previews)

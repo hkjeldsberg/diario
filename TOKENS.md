@@ -157,3 +157,9 @@ Token counts below are approximate, based on tool use output metadata where avai
 ---
 
 *Update this file after each sub-agent dispatch. Check the agent result's `<usage>` block for `total_tokens` values.*
+
+#### 2026-12-20
+
+| Item | Input | Output | Notes |
+|---|---|---|---|
+| Project review → FEATURES.md; Din utvikling 0–2 / 0–5 år range toggle | ~45k | ~7k | UtviklingContent LineChart `rangeMonths`; not type-checked (node_modules absent) |

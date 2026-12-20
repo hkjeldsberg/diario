@@ -21,6 +21,23 @@ function fmtDateShort(iso: string) {
 
 function dateToMs(iso: string) { return new Date(iso).getTime() }
 
+const MONTH_MS = 30.44 * 24 * 3600 * 1000
+
+// Chart ranges: 'data' fits the measurements; numbers are months since birth,
+// which lets the WHO reference band extend past the latest measurement.
+type RangeKey = 'data' | '24' | '60'
+const RANGES: { key: RangeKey; label: string; months: number | null }[] = [
+  { key: 'data', label: 'Målinger', months: null },
+  { key: '24', label: '0–2 år', months: 24 },
+  { key: '60', label: '0–5 år', months: 60 },
+]
+
+function fmtAge(months: number) {
+  if (months === 0) return 'Fødsel'
+  if (months % 12 === 0) return `${months / 12} år`
+  return `${months} mnd`
+}
+
 // ── SVG Line Chart ──────────────────────────────────────────────────────────
 
 interface LineChartProps {
@@ -30,9 +47,10 @@ interface LineChartProps {
   decimals?: number
   whoData?: WhoRow[]
   birthDateISO?: string
+  rangeMonths?: number | null
 }
 
-function LineChart({ data, unit, color, decimals = 1, whoData, birthDateISO }: LineChartProps) {
+function LineChart({ data, unit, color, decimals = 1, whoData, birthDateISO, rangeMonths = null }: LineChartProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(300)
   const [tooltip, setTooltip] = useState<{ x: number; y: number; value: number; label: string } | null>(null)
@@ -57,21 +75,24 @@ function LineChart({ data, unit, color, decimals = 1, whoData, birthDateISO }: L
 
   // Time-based X axis
   const birthMs = birthDateISO ? dateToMs(birthDateISO) : null
-  const minDateMs = dateToMs(data[0].date)
-  const maxDateMs = dateToMs(data[data.length - 1].date)
+  const fixedRange = rangeMonths != null && birthMs != null
+  const minDateMs = fixedRange ? birthMs! : dateToMs(data[0].date)
+  const maxDateMs = fixedRange ? birthMs! + rangeMonths! * MONTH_MS : dateToMs(data[data.length - 1].date)
   const dateRange = maxDateMs - minDateMs || 1
+  const shown = fixedRange ? data.filter((d) => dateToMs(d.date) >= minDateMs && dateToMs(d.date) <= maxDateMs) : data
 
   function dateToX(iso: string) {
     return pad.left + ((dateToMs(iso) - minDateMs) / dateRange) * chartW
   }
 
   // Collect all values (data + visible WHO) for Y scale
-  const allValues = data.map((d) => d.value)
+  const allValues = shown.map((d) => d.value)
   let visibleWho: WhoRow[] = []
   if (whoData && birthMs) {
+    const slack = fixedRange ? 0 : MONTH_MS
     visibleWho = whoData.filter((row) => {
-      const rowMs = birthMs + row.age_months * 30.44 * 24 * 3600 * 1000
-      return rowMs >= minDateMs - 30 * 24 * 3600 * 1000 && rowMs <= maxDateMs + 30 * 24 * 3600 * 1000
+      const rowMs = birthMs + row.age_months * MONTH_MS
+      return rowMs >= minDateMs - slack && rowMs <= maxDateMs + slack
     })
     visibleWho.forEach((row) => { allValues.push(row.p3, row.p97) })
   }
@@ -89,7 +110,7 @@ function LineChart({ data, unit, color, decimals = 1, whoData, birthDateISO }: L
 
   function ageMonthsToX(months: number) {
     if (!birthMs) return null
-    const ms = birthMs + months * 30.44 * 24 * 3600 * 1000
+    const ms = birthMs + months * MONTH_MS
     return pad.left + ((ms - minDateMs) / dateRange) * chartW
   }
 
@@ -113,7 +134,7 @@ function LineChart({ data, unit, color, decimals = 1, whoData, birthDateISO }: L
   }
 
   // Data points
-  const points = data.map((d) => ({
+  const points = shown.map((d) => ({
     x: dateToX(d.date),
     y: valToY(d.value),
     value: d.value,
@@ -130,8 +151,18 @@ function LineChart({ data, unit, color, decimals = 1, whoData, birthDateISO }: L
 
   // X axis ticks — time-spaced, avoid crowding
   const maxLabels = Math.max(2, Math.floor(chartW / 60))
-  const step = Math.max(1, Math.ceil(data.length / maxLabels))
-  const xTicks = points.filter((_, i) => i % step === 0 || i === points.length - 1)
+  const step = Math.max(1, Math.ceil(points.length / maxLabels))
+  let xTicks: { x: number; label: string }[] = points
+    .filter((_, i) => i % step === 0 || i === points.length - 1)
+    .map((p) => ({ x: p.x, label: fmtDateShort(p.label) }))
+  if (fixedRange) {
+    // Age-based ticks: every 6 months up to 2 years, then yearly
+    const interval = rangeMonths! <= 24 ? 6 : 12
+    xTicks = []
+    for (let m = 0; m <= rangeMonths!; m += interval) {
+      xTicks.push({ x: ageMonthsToX(m)!, label: fmtAge(m) })
+    }
+  }
 
   function handleMouseMove(e: React.MouseEvent<SVGSVGElement>) {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -170,7 +201,7 @@ function LineChart({ data, unit, color, decimals = 1, whoData, birthDateISO }: L
         {/* X axis labels */}
         {xTicks.map((p, i) => (
           <text key={i} x={p.x} y={pad.top + chartH + 20} textAnchor="middle" fontSize={10} fill="#a8a29e" fontFamily="inherit">
-            {fmtDateShort(p.label)}
+            {p.label}
           </text>
         ))}
 
@@ -322,6 +353,8 @@ export default function UtviklingContent({
 }: UtviklingContentProps) {
   const [records, setRecords] = useState<GrowthRecord[]>(initialRecords)
   const [adding, setAdding] = useState(false)
+  const [range, setRange] = useState<RangeKey>('24')
+  const rangeMonths = birthDateISO ? RANGES.find((r) => r.key === range)!.months : null
   const [form, setForm] = useState({
     recorded_at: new Date().toISOString().split('T')[0],
     weight_kg: '',
@@ -430,19 +463,33 @@ export default function UtviklingContent({
         </div>
       )}
 
+      {birthDateISO && (
+        <div className="flex gap-1 mb-4 font-body text-xs" role="group" aria-label="Tidsrom for diagrammene">
+          {RANGES.map((r) => (
+            <button key={r.key} type="button" onClick={() => setRange(r.key)} aria-pressed={range === r.key}
+              className={`px-3 py-1 rounded-full border transition-colors ${
+                range === r.key
+                  ? 'bg-terracotta text-cream border-terracotta'
+                  : 'border-dusty-rose/40 text-stone-500 hover:text-stone-700'}`}>
+              {r.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="space-y-6">
         {weightData.length > 0 && (
           <div className="bg-white/60 rounded-xl border border-dusty-rose/30 p-5">
             <h3 className="font-body text-sm font-medium text-stone-600 mb-4">Vekt (kg)</h3>
             <LineChart data={weightData} unit="kg" color="#C4674A" decimals={2}
-              whoData={whoWeight} birthDateISO={birthDateISO} />
+              whoData={whoWeight} birthDateISO={birthDateISO} rangeMonths={rangeMonths} />
           </div>
         )}
         {heightData.length > 0 && (
           <div className="bg-white/60 rounded-xl border border-dusty-rose/30 p-5">
             <h3 className="font-body text-sm font-medium text-stone-600 mb-4">Høyde (cm)</h3>
             <LineChart data={heightData} unit="cm" color="#8FAF8A" decimals={1}
-              whoData={whoHeight} birthDateISO={birthDateISO} />
+              whoData={whoHeight} birthDateISO={birthDateISO} rangeMonths={rangeMonths} />
           </div>
         )}
         {records.length > 0 && (
