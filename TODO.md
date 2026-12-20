@@ -1,6 +1,6 @@
 # 2026-12-20
 ## Completed
-- [x] Din utvikling: longer WHO reference range — range toggle Målinger / 0–2 år / 0–5 år (age-based X axis, band extends past latest measurement)
+- [x] Din utvikling: longer WHO reference range — range toggle Målinger / 0–2 / 0–3 / 0–5 år (default 0–5 år) (age-based X axis, band extends past latest measurement)
 - [x] Project review → FEATURES.md
 
 # 2026-11-02

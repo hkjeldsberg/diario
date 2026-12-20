@@ -25,10 +25,11 @@ const MONTH_MS = 30.44 * 24 * 3600 * 1000
 
 // Chart ranges: 'data' fits the measurements; numbers are months since birth,
 // which lets the WHO reference band extend past the latest measurement.
-type RangeKey = 'data' | '24' | '60'
+type RangeKey = 'data' | '24' | '36' | '60'
 const RANGES: { key: RangeKey; label: string; months: number | null }[] = [
   { key: 'data', label: 'Målinger', months: null },
   { key: '24', label: '0–2 år', months: 24 },
+  { key: '36', label: '0–3 år', months: 36 },
   { key: '60', label: '0–5 år', months: 60 },
 ]
 
@@ -157,7 +158,7 @@ function LineChart({ data, unit, color, decimals = 1, whoData, birthDateISO, ran
     .map((p) => ({ x: p.x, label: fmtDateShort(p.label) }))
   if (fixedRange) {
     // Age-based ticks: every 6 months up to 2 years, then yearly
-    const interval = rangeMonths! <= 24 ? 6 : 12
+    const interval = rangeMonths! <= 24 ? 6 : rangeMonths! <= 36 ? 6 : 12
     xTicks = []
     for (let m = 0; m <= rangeMonths!; m += interval) {
       xTicks.push({ x: ageMonthsToX(m)!, label: fmtAge(m) })
@@ -353,7 +354,7 @@ export default function UtviklingContent({
 }: UtviklingContentProps) {
   const [records, setRecords] = useState<GrowthRecord[]>(initialRecords)
   const [adding, setAdding] = useState(false)
-  const [range, setRange] = useState<RangeKey>('24')
+  const [range, setRange] = useState<RangeKey>('60')
   const rangeMonths = birthDateISO ? RANGES.find((r) => r.key === range)!.months : null
   const [form, setForm] = useState({
     recorded_at: new Date().toISOString().split('T')[0],
